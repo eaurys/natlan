@@ -13,7 +13,11 @@ const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'database.json');
 app.use(cors());
 app.use(express.json());
 
-const frontendDir = path.join(__dirname, '../frontend');
+const localFrontendDir = path.join(__dirname, 'frontend');
+const sourceFrontendDir = path.join(__dirname, '../frontend');
+const frontendDir = fs.existsSync(path.join(localFrontendDir, 'index.html'))
+  ? localFrontendDir
+  : sourceFrontendDir;
 app.get('/', (req, res) => {
   res.type('html').send(fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8'));
 });
@@ -218,7 +222,11 @@ app.use((err, req, res, next) => {
 });
 
 app.get('*', (req, res) => {
-  res.sendFile(path.join(__dirname, '../frontend/index.html'));
+  const indexPath = path.join(frontendDir, 'index.html');
+  if (fs.existsSync(indexPath)) {
+    return res.sendFile(indexPath);
+  }
+  res.status(500).send('Natlan frontend files are missing. Rebuild the container and ensure frontend/ is included.');
 });
 
 app.listen(PORT, '0.0.0.0', () => {

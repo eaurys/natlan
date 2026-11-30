@@ -2,10 +2,11 @@ FROM node:18-alpine
 
 WORKDIR /app
 
-COPY package.json ./
-RUN npm install --production
+COPY backend/package*.json ./
+RUN npm ci --omit=dev
 
-COPY server.js ./
+COPY backend/server.js ./
+COPY frontend ./frontend
 
 RUN mkdir -p /app/uploads/photos /app/uploads/books /app/uploads/music
 

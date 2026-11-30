@@ -76,7 +76,11 @@ fileInput.addEventListener('change', updateSelectedFile);
 
 fileInputWrapper.addEventListener('drop', event => {
   if (!event.dataTransfer.files.length) return;
-  fileInput.files = event.dataTransfer.files;
+  if (typeof DataTransfer !== 'undefined') {
+    const transfer = new DataTransfer();
+    Array.from(event.dataTransfer.files).forEach(file => transfer.items.add(file));
+    fileInput.files = transfer.files;
+  }
   updateSelectedFile();
 });
 
@@ -157,7 +161,7 @@ async function loadItems(type) {
     const response = await fetch(`${API_BASE}/api/items/${type}`);
     if (!response.ok) throw new Error('Could not load items');
     const items = await response.json();
-    renderGallery(items, type);
+    if (type === currentType) renderGallery(items, type);
   } catch (err) {
     gallery.innerHTML = '<div class="empty-state">Failed to load items.</div>';
     console.error(err);
@@ -190,7 +194,7 @@ function renderGallery(items, type) {
       '<h3>' + escapeHtml(item.original_name) + '</h3>' +
       '<p>' + formatBytes(item.size) + '</p>' +
       (item.description ? '<p class="description">' + escapeHtml(item.description) + '</p>' : '') +
-      '<button class="btn-danger" onclick="event.stopPropagation(); deleteItem(' + item.id + ', \'' + type + '\')">Delete</button>' +
+      '<div class="card-actions"><button class="btn-danger" onclick="event.stopPropagation(); deleteItem(' + item.id + ', \'' + type + '\')">Delete</button></div>' +
       '</div>';
 
     gallery.appendChild(itemEl);

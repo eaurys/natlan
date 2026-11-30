@@ -1,14 +1,14 @@
-version: "3.8"
-
 services:
   natlan:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: natlan
     ports:
       - "3000:3000"
     volumes:
       - ./data/uploads:/app/uploads
-      - ./data/database.json:/app/database.json
+      - ./data:/app/data
     env_file:
       - .env
     restart: unless-stopped
@@ -16,4 +16,4 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - UPLOAD_DIR=/app/uploads
-      - DB_PATH=/app/database.json
+      - DB_PATH=/app/data/database.json
