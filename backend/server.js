@@ -41,7 +41,19 @@ function saveDb() {
     fs.writeFileSync(DB_PATH, JSON.stringify(dbData, null, 2));
   } catch (err) {
     console.error('Failed to save database:', err);
-// Configure Multer storage
+  }
+}
+
+loadDb();
+
+function findItem(id, type) {
+  return dbData.items.find(item => item.id == id && item.type === type);
+}
+
+function getFileUrl(req, type, filename) {
+  return req.protocol + '://' + req.get('host') + '/uploads/' + type + '/' + filename;
+}
+
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     const type = req.params.type;
@@ -77,18 +89,6 @@ const upload = multer({
 });
 
 app.use('/uploads', express.static(UPLOAD_DIR));
-  }
-}
-
-loadDb();
-
-function findItem(id, type) {
-  return dbData.items.find(item => item.id == id && item.type === type);
-}
-
-function getFileUrl(req, type, filename) {
-  return req.protocol + '://' + req.get('host') + '/uploads/' + type + '/' + filename;
-}
 
 // API Routes
 app.get('/api/items/:type', (req, res) => {
