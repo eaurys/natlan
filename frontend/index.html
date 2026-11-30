@@ -17,13 +17,16 @@
 <body>
   <header class="app-header">
     <div class="header-content">
-      <div class="logo">Natlan</div>
-      <div id="header-stats" class="header-stats"></div>
+      <a class="logo" href="/" aria-label="Natlan home">
+        <span class="logo-mark">N</span>
+        <span>Natlan</span>
+      </a>
+      <div id="header-stats" class="header-stats" aria-live="polite"></div>
     </div>
   </header>
 
-  <nav class="app-nav">
-    <button class="nav-btn active" data-type="photos" aria-label="Photos">
+  <nav class="app-nav" aria-label="Media compartments">
+    <button class="nav-btn active" data-type="photos" aria-current="page" aria-label="Photos">
       <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
         <circle cx="8.5" cy="8.5" r="1.5"></circle>
@@ -55,27 +58,34 @@
       </div>
       <form id="upload-form" enctype="multipart/form-data">
         <div class="file-input-wrapper">
-          <input type="file" id="file-input" required>
-          <div class="file-input-display">
-            <span class="file-input-icon">📁</span>
-            <span class="file-input-text">Choose a file</span>
-          </div>
+          <input type="file" id="file-input" accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml" required>
+          <label class="file-input-display" for="file-input">
+            <span class="file-input-icon" aria-hidden="true">↑</span>
+            <span>
+              <strong class="file-input-title">Choose a file</strong>
+              <small class="file-input-text">or drag and drop here</small>
+            </span>
+          </label>
         </div>
-        <input type="text" id="file-description" placeholder="Description (optional)">
-        <button type="submit" id="upload-btn" class="btn-primary">Upload</button>
+        <label class="description-field">
+          <span>Description <small>(optional)</small></span>
+          <input type="text" id="file-description" maxlength="500" placeholder="Add a short description">
+        </label>
+        <button type="submit" id="upload-btn" class="btn-primary" disabled>Upload</button>
       </form>
-      <div id="upload-message" class="message"></div>
+      <div id="upload-message" class="message" role="status" aria-live="polite"></div>
     </section>
 
     <section class="gallery-section">
       <div class="section-header">
         <h2>Your <span id="gallery-compartment">Photos</span></h2>
+        <span id="item-count" class="item-count"></span>
       </div>
       <div id="gallery" class="gallery-grid"></div>
     </section>
   </main>
 
-  <div id="modal" class="modal">
+  <div id="modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-content">
       <button class="modal-close" aria-label="Close">×</button>
       <div id="modal-body"></div>

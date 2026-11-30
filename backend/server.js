@@ -12,7 +12,18 @@ const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'database.json');
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, '../frontend')));
+
+const frontendDir = path.join(__dirname, '../frontend');
+app.get('/', (req, res) => {
+  res.type('html').send(fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8'));
+});
+app.get('/index.html', (req, res) => res.type('html').send(fs.readFileSync(path.join(frontendDir, 'index.html'), 'utf8')));
+app.get('/style.css', (req, res) => res.type('css').send(fs.readFileSync(path.join(frontendDir, 'style.css'), 'utf8')));
+app.get('/app.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(frontendDir, 'app.js'), 'utf8')));
+app.get('/manifest.json', (req, res) => res.type('json').send(fs.readFileSync(path.join(frontendDir, 'manifest.json'), 'utf8')));
+app.get('/favicon.svg', (req, res) => res.type('image/svg+xml').send(fs.readFileSync(path.join(frontendDir, 'favicon.svg'))));
+app.get('/sw.js', (req, res) => res.type('js').send(fs.readFileSync(path.join(frontendDir, 'sw.js'), 'utf8')));
+app.use(express.static(frontendDir));
 
 const compartments = ['photos', 'books', 'music'];
 compartments.forEach(comp => {
@@ -51,7 +62,7 @@ function findItem(id, type) {
 }
 
 function getFileUrl(req, type, filename) {
-  return req.protocol + '://' + req.get('host') + '/uploads/' + type + '/' + filename;
+  return '/uploads/' + encodeURIComponent(type) + '/' + encodeURIComponent(filename);
 }
 
 const storage = multer.diskStorage({
@@ -191,6 +202,19 @@ app.get('/api/stats', (req, res) => {
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+app.use((err, req, res, next) => {
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      return res.status(413).json({ error: 'File exceeds the 100 MB upload limit' });
+    }
+    return res.status(400).json({ error: err.message });
+  }
+  if (err) {
+    return res.status(400).json({ error: err.message || 'Upload failed' });
+  }
+  next();
 });
 
 app.get('*', (req, res) => {

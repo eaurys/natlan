@@ -21,7 +21,7 @@ function createWindow() {
     show: false
   });
 
-  mainWindow.loadFile(path.join(__dirname, '../frontend/index.html'));
+  mainWindow.loadURL('http://127.0.0.1:3000');
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
