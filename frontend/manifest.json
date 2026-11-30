@@ -1,0 +1,18 @@
+{
+  "name": "Natlan",
+  "short_name": "Natlan",
+  "description": "Self-hosted media server for photos, books, and music",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

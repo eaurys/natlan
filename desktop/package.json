@@ -1,0 +1,43 @@
+{
+  "name": "natlan-desktop",
+  "productName": "Natlan",
+  "version": "1.0.0",
+  "description": "Natlan - Self-hosted media server desktop app",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron .",
+    "build:win": "electron-builder --win",
+    "build:all": "electron-builder"
+  },
+  "author": "Natlan",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^28.0.0",
+    "electron-builder": "^24.0.0"
+  },
+  "build": {
+    "appId": "com.natlan.desktop",
+    "productName": "Natlan",
+    "copyright": "Copyright © 2026 Natlan",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64", "ia32"]
+        }
+      ],
+      "icon": "../frontend/favicon.svg"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Natlan"
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}

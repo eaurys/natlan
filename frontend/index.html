@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Natlan">
+  <meta name="description" content="Natlan - Self-hosted media server for photos, books, and music">
+  <title>Natlan Media Server</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-content">
+      <div class="logo">Natlan</div>
+      <div id="header-stats" class="header-stats"></div>
+    </div>
+  </header>
+
+  <nav class="app-nav">
+    <button class="nav-btn active" data-type="photos" aria-label="Photos">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+        <circle cx="8.5" cy="8.5" r="1.5"></circle>
+        <polyline points="21 15 16 10 5 21"></polyline>
+      </svg>
+      <span>Photos</span>
+    </button>
+    <button class="nav-btn" data-type="books" aria-label="Books">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+        <path d="M6.5 3H20v20H6.5A2.5 2.5 0 0 1 4 19.5z"></path>
+      </svg>
+      <span>Books</span>
+    </button>
+    <button class="nav-btn" data-type="music" aria-label="Music">
+      <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M11 3H5a4 4 0 0 0 -4 4v16a4 4 0 0 0 4 4h16a4 4 0 0 0 4 -4v-6.5"></path>
+        <path d="M16 11h3"></path>
+        <path d="M18.4 15.3a2.1 2.1 0 0 1 0 3.4a2.2 2.2 0 0 1 -3 0.8l-3.3 0.9a2.2 2.2 0 0 1 -3 -0.8a2.1 2.1 0 0 1 0 -3.4l0 0l3.3 -0.9a2.1 2.1 0 0 1 3 0.8z"></path>
+      </svg>
+      <span>Music</span>
+    </button>
+  </nav>
+
+  <main class="app-main">
+    <section class="upload-section">
+      <div class="section-header">
+        <h2>Upload to <span id="upload-compartment">Photos</span></h2>
+      </div>
+      <form id="upload-form" enctype="multipart/form-data">
+        <div class="file-input-wrapper">
+          <input type="file" id="file-input" required>
+          <div class="file-input-display">
+            <span class="file-input-icon">📁</span>
+            <span class="file-input-text">Choose a file</span>
+          </div>
+        </div>
+        <input type="text" id="file-description" placeholder="Description (optional)">
+        <button type="submit" id="upload-btn" class="btn-primary">Upload</button>
+      </form>
+      <div id="upload-message" class="message"></div>
+    </section>
+
+    <section class="gallery-section">
+      <div class="section-header">
+        <h2>Your <span id="gallery-compartment">Photos</span></h2>
+      </div>
+      <div id="gallery" class="gallery-grid"></div>
+    </section>
+  </main>
+
+  <div id="modal" class="modal">
+    <div class="modal-content">
+      <button class="modal-close" aria-label="Close">×</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    // Register service worker for PWA
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').then(reg => {
+        console.log('Service worker registered:', reg.scope);
+      }).catch(err => {
+        console.log('Service worker registration failed:', err);
+      });
+    }
+  </script>
+</body>
+</html>
