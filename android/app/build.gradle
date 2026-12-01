@@ -1,0 +1,19 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.natlan.app"
+    compileSdk 35
+
+    def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+    def buildName = System.getenv("GITHUB_REF_NAME")?.replaceFirst("^v", "") ?: "1.0.0"
+
+    defaultConfig {
+        applicationId "com.natlan.app"
+        minSdk 23
+        targetSdk 34
+        versionCode buildNumber
+        versionName buildName
+    }
+}

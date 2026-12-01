@@ -1,4 +1,11 @@
 node_modules/
 uploads/
 database.json
+auth.key
 data/
+android/.gradle/
+android/local.properties
+android/build/
+android/app/build/
+desktop/release/
+desktop/release*/

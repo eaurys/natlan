@@ -1,4 +1,4 @@
-const CACHE_NAME = 'natlan-v1';
+const CACHE_NAME = 'natlan-v6';
 const ASSETS = [
   '/',
   '/index.html',
@@ -25,7 +25,12 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET' || new URL(event.request.url).pathname.startsWith('/api/')) {
+  const pathname = new URL(event.request.url).pathname;
+  if (
+    event.request.method !== 'GET' ||
+    pathname.startsWith('/api/') ||
+    pathname.startsWith('/uploads/')
+  ) {
     return;
   }
 

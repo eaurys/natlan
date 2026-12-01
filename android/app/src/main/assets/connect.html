@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Connect to Natlan</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      display: grid;
+      min-height: 100vh;
+      place-items: center;
+      margin: 0;
+      padding: 24px;
+      background: #f3f5fa;
+      color: #20283a;
+      font: 16px/1.5 system-ui, sans-serif;
+    }
+    main {
+      width: min(440px, 100%);
+      padding: 28px;
+      border: 1px solid #e0e5ef;
+      border-radius: 20px;
+      background: white;
+      box-shadow: 0 16px 42px #18284a18;
+    }
+    .mark {
+      display: grid;
+      width: 48px;
+      height: 48px;
+      place-items: center;
+      margin-bottom: 20px;
+      border-radius: 15px;
+      background: #4f6bed;
+      color: white;
+      font-weight: 800;
+      font-size: 1.3rem;
+    }
+    h1 { margin: 0 0 8px; font-size: 1.45rem; }
+    p { margin: 0 0 18px; color: #677187; }
+    label { display: block; margin-bottom: 7px; font-weight: 700; }
+    input, button {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 10px;
+      font: inherit;
+    }
+    input {
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border: 1px solid #cbd2e0;
+      color: #20283a;
+    }
+    button {
+      border: 0;
+      background: #4f6bed;
+      color: white;
+      font-weight: 700;
+    }
+    #message { min-height: 24px; margin: 10px 0 0; color: #ad354a; font-size: .88rem; }
+    .hint { margin-top: 16px; font-size: .84rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">N</div>
+    <h1>Connect to your Natlan server</h1>
+    <p>Enter the address of the Natlan server that stores your library.</p>
+    <form id="connect-form">
+      <label for="server-url">Server address</label>
+      <input id="server-url" type="url" inputmode="url" placeholder="https://natlan.example.com" autocomplete="url" required>
+      <button type="submit">Connect</button>
+      <p id="message" role="status" aria-live="polite"></p>
+    </form>
+    <p class="hint">Use the server's HTTPS address when available. For a home server, connect your phone to the same Wi-Fi or VPN first.</p>
+  </main>
+  <script>
+    document.getElementById('connect-form').addEventListener('submit', event => {
+      event.preventDefault();
+      const url = document.getElementById('server-url').value.trim();
+      if (!window.NatlanAndroid || !window.NatlanAndroid.connectServer(url)) {
+        document.getElementById('message').textContent = 'Enter a valid server root address using http:// or https://.';
+      }
+    });
+  </script>
+</body>
+</html>
