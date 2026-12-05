@@ -2,6 +2,7 @@ node_modules/
 uploads/
 database.json
 auth.key
+setup.key
 data/
 android/.gradle/
 android/local.properties

@@ -10,7 +10,7 @@ From the project directory, run:
 docker compose up -d --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000). On first launch, create the owner account directly in the setup screen. Choose a username with 3–32 letters, numbers, dots, underscores, or hyphens and a password of at least 6 characters. There is no default password and public sign-up is disabled.
+Open [http://localhost:3000](http://localhost:3000). On first launch, enter the one-time setup code from `data/setup.key`, then create an account. When opened from localhost, Natlan fills the code automatically. Complete setup before sharing the server; keep the code private. For the Windows desktop app, the code is under `%APPDATA%\Natlan\data\setup.key`. Choose a username with 3–32 letters, numbers, dots, underscores, or hyphens and a password of at least 12 characters. Later, sign in with an existing account or create one if sign-ups are enabled. Sign-ups are disabled by default; set `ALLOW_SIGNUP=true` in `.env` to enable them. Every account has full owner access to the same library, so only enable sign-ups on a private, trusted network.
 
 On later visits, sign in with that account. Use **Account** in the top bar to change the password or create/revoke a view-only access code. Share the generated code with someone who should be able to browse without changing your library. Revoking or replacing a code also signs out active view-only sessions. A server restart signs all sessions out.
 
@@ -37,7 +37,7 @@ To restore a Docker backup, stop Natlan, extract the archive into the project's 
 
 - Upload photos, books, and music, including drag-and-drop.
 - Search filenames and descriptions, then sort by date, name, or file size.
-- Upload up to 10 files at once, preview photos and audio, and download files.
+- Upload any number of photos, books, or music files in one selection; files are sent in small batches. Each file can be up to 100 MB. Preview photos and audio, and download files.
 - Add searchable tags, mark favorites, and filter directly to favorite items.
 - Select and remove multiple items, and edit descriptions and tags.
 - View library item counts and storage totals.
@@ -50,4 +50,6 @@ View-only access cannot prevent screenshots, copying content shown on screen, or
 
 ## Network security
 
-To access Natlan from other devices, the host laptop must remain on and reachable. Use a private VPN or HTTPS reverse proxy; do not expose the app directly to the public internet over plain HTTP. When TLS is terminated by a reverse proxy, set `COOKIE_SECURE=true` in the Compose `.env` file so session cookies are only sent over HTTPS. Keep the data directory private and back it up securely.
+To access Natlan from other devices, the host laptop must remain on and reachable. New accounts are disabled by default. If you enable `ALLOW_SIGNUP=true`, anyone who can reach the server can create an account with full access to the shared library. Use a private VPN or HTTPS reverse proxy; do not expose the app directly to the public internet over plain HTTP. When TLS is terminated by a reverse proxy, set `COOKIE_SECURE=true` in the Compose `.env` file so session cookies are only sent over HTTPS. Keep the data directory private and back it up securely.
+
+Natlan sends browser security headers, rejects cross-origin state-changing API requests, and does not enable cross-origin API access. The Docker container runs on a supported Node.js LTS release with a read-only container filesystem, no Linux capabilities, and no-new-privileges. These controls do not replace HTTPS, trusted-network access, or secure backups.

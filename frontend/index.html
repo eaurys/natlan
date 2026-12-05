@@ -59,6 +59,22 @@
           <button class="btn-primary" type="submit">Sign in</button>
           <p id="login-message" class="message" role="status" aria-live="polite"></p>
         </form>
+        <button id="signup-toggle" class="auth-link" type="button" hidden>Create a new account</button>
+        <form id="signup-form" class="auth-form" hidden>
+          <p class="setup-notice">New accounts can manage this shared library. Only create accounts for people you trust.</p>
+          <label>Username
+            <input id="signup-username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+">
+          </label>
+          <label>Password <small>(at least 12 characters)</small>
+            <input id="signup-password" name="password" type="password" autocomplete="new-password" required minlength="12">
+          </label>
+          <label>Confirm password
+            <input id="signup-confirm-password" name="confirm-password" type="password" autocomplete="new-password" required minlength="12">
+          </label>
+          <button class="btn-primary" type="submit">Create account</button>
+          <p id="signup-message" class="message" role="status" aria-live="polite"></p>
+        </form>
+        <button id="signup-back" class="auth-link" type="button" hidden>Back to sign in</button>
         <button id="viewer-login-toggle" class="auth-link" type="button" hidden>Use a view-only code</button>
         <form id="viewer-login-form" class="auth-form" hidden>
           <label>View-only access code
@@ -69,17 +85,20 @@
           <p id="viewer-login-message" class="message" role="status" aria-live="polite"></p>
         </form>
         <form id="setup-form" class="auth-form" hidden>
-          <p class="setup-notice">Create the first owner account. New public sign-ups are disabled.</p>
+          <p class="setup-notice">Enter the one-time setup code from your server, then create the first account.</p>
+          <label>One-time setup code
+            <input id="setup-code" name="setupCode" autocomplete="one-time-code" required>
+          </label>
           <label>Owner username
             <input id="setup-username" name="username" autocomplete="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9._\-]+">
           </label>
-          <label>Password <small>(at least 6 characters)</small>
-            <input id="setup-password" name="password" type="password" autocomplete="new-password" required minlength="6">
+          <label>Password <small>(at least 12 characters)</small>
+            <input id="setup-password" name="password" type="password" autocomplete="new-password" required minlength="12">
           </label>
           <label>Confirm password
-            <input id="setup-confirm-password" name="confirm-password" type="password" autocomplete="new-password" required minlength="6">
+            <input id="setup-confirm-password" name="confirm-password" type="password" autocomplete="new-password" required minlength="12">
           </label>
-          <button class="btn-primary" type="submit">Create owner account</button>
+          <button class="btn-primary" type="submit">Create account</button>
           <p id="setup-message" class="message" role="status" aria-live="polite"></p>
         </form>
       </div>
@@ -140,7 +159,7 @@
             <span class="file-input-icon" aria-hidden="true">↑</span>
             <span>
               <strong class="file-input-title">Choose files</strong>
-              <small class="file-input-text">or drop up to 10 files here</small>
+              <small class="file-input-text">or drop any number of files here · 100 MB max per file</small>
             </span>
           </label>
         </div>
@@ -206,15 +225,5 @@
   </div>
 
   <script src="app.js"></script>
-  <script>
-    // Register service worker for PWA
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').then(reg => {
-        console.log('Service worker registered:', reg.scope);
-      }).catch(err => {
-        console.log('Service worker registration failed:', err);
-      });
-    }
-  </script>
 </body>
 </html>

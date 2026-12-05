@@ -12,8 +12,18 @@ services:
     env_file:
       - .env
     restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
     environment:
       - NODE_ENV=production
       - PORT=3000
+      - ALLOW_SIGNUP=${ALLOW_SIGNUP:-false}
       - UPLOAD_DIR=/app/uploads
       - DB_PATH=/app/data/database.json

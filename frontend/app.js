@@ -22,6 +22,7 @@ let currentType = preferences.defaultCompartment;
 let currentUser = '';
 let currentRole = 'owner';
 let viewerAccessEnabled = false;
+let signupEnabled = false;
 let currentItems = [];
 let selectedUploadFiles = [];
 let favoritesOnly = false;
@@ -53,6 +54,9 @@ const appShell = document.getElementById('app-shell');
 const libraryNav = document.getElementById('library-nav');
 const accountActions = document.getElementById('account-actions');
 const loginForm = document.getElementById('login-form');
+const signupForm = document.getElementById('signup-form');
+const signupToggle = document.getElementById('signup-toggle');
+const signupBack = document.getElementById('signup-back');
 const viewerLoginForm = document.getElementById('viewer-login-form');
 const viewerLoginToggle = document.getElementById('viewer-login-toggle');
 const setupForm = document.getElementById('setup-form');
@@ -88,10 +92,12 @@ async function initialize() {
   try {
     const status = await api('/api/auth/status');
     if (status.setupRequired) {
+      if (status.setupCode) document.getElementById('setup-code').value = status.setupCode;
       showAuth(true);
       return;
     }
     viewerAccessEnabled = Boolean(status.viewerEnabled);
+    signupEnabled = Boolean(status.signupEnabled);
     if (status.username) {
       showLibrary(status.username, status.role);
       return;
@@ -204,7 +210,7 @@ async function api(url, options = {}) {
   if (!response.ok) {
     const requestError = new Error(result.error || `Request failed (${response.status})`);
     requestError.status = response.status;
-    if (response.status === 401 && !['/api/auth/status', '/api/auth/login', '/api/auth/setup', '/api/auth/viewer'].includes(url)) {
+    if (response.status === 401 && !['/api/auth/status', '/api/auth/login', '/api/auth/setup', '/api/auth/signup', '/api/auth/viewer'].includes(url)) {
       showAuth(false, 'Your session expired. Please sign in again.');
     }
     throw requestError;
@@ -221,12 +227,15 @@ function showAuth(setupRequired, errorMessage = '') {
   accountActions.hidden = true;
   document.getElementById('header-stats').hidden = true;
   loginForm.hidden = setupRequired;
+  signupForm.hidden = true;
+  signupToggle.hidden = setupRequired || !signupEnabled;
+  signupBack.hidden = true;
   viewerLoginForm.hidden = true;
   viewerLoginToggle.hidden = setupRequired || !viewerAccessEnabled;
   setupForm.hidden = !setupRequired;
   document.getElementById('auth-title').textContent = setupRequired ? 'Set up your library' : 'Welcome back';
   document.getElementById('auth-description').textContent = setupRequired
-    ? 'Create the owner account to secure your private media library.'
+    ? 'Create an account to secure your private media library.'
     : 'Sign in to browse and manage your library.';
   if (errorMessage) {
     const target = setupRequired ? document.getElementById('setup-message') : document.getElementById('login-message');
@@ -283,6 +292,9 @@ loginForm.addEventListener('submit', async event => {
 });
 
 viewerLoginToggle.addEventListener('click', () => {
+  signupForm.hidden = true;
+  signupToggle.hidden = true;
+  signupBack.hidden = true;
   loginForm.hidden = true;
   viewerLoginToggle.hidden = true;
   viewerLoginForm.hidden = false;
@@ -293,6 +305,26 @@ document.getElementById('viewer-login-back').addEventListener('click', () => {
   viewerLoginForm.reset();
   viewerLoginForm.hidden = true;
   loginForm.hidden = false;
+  signupToggle.hidden = !signupEnabled;
+  viewerLoginToggle.hidden = !viewerAccessEnabled;
+  document.getElementById('login-username').focus();
+});
+
+signupToggle.addEventListener('click', () => {
+  loginForm.hidden = true;
+  signupToggle.hidden = true;
+  viewerLoginToggle.hidden = true;
+  signupForm.hidden = false;
+  signupBack.hidden = false;
+  document.getElementById('signup-username').focus();
+});
+
+signupBack.addEventListener('click', () => {
+  signupForm.reset();
+  signupForm.hidden = true;
+  signupBack.hidden = true;
+  loginForm.hidden = false;
+  signupToggle.hidden = !signupEnabled;
   viewerLoginToggle.hidden = !viewerAccessEnabled;
   document.getElementById('login-username').focus();
 });
@@ -333,7 +365,8 @@ setupForm.addEventListener('submit', async event => {
       method: 'POST',
       body: JSON.stringify({
         username: document.getElementById('setup-username').value,
-        password
+        password,
+        setupCode: document.getElementById('setup-code').value
       })
     });
     setupForm.reset();
@@ -341,7 +374,35 @@ setupForm.addEventListener('submit', async event => {
   } catch (error) {
     setMessage(message, error.message, 'error');
   } finally {
-    setFormBusy(button, false, 'Create owner account');
+    setFormBusy(button, false, 'Create account');
+  }
+});
+
+signupForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = signupForm.querySelector('button[type="submit"]');
+  const message = document.getElementById('signup-message');
+  const password = document.getElementById('signup-password').value;
+  if (password !== document.getElementById('signup-confirm-password').value) {
+    setMessage(message, 'Passwords do not match', 'error');
+    return;
+  }
+  setFormBusy(button, true, 'Creating account…');
+  setMessage(message, '');
+  try {
+    const user = await api('/api/auth/signup', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: document.getElementById('signup-username').value,
+        password
+      })
+    });
+    signupForm.reset();
+    showLibrary(user.username, user.role);
+  } catch (error) {
+    setMessage(message, error.message, 'error');
+  } finally {
+    setFormBusy(button, false, 'Create account');
   }
 });
 
@@ -418,20 +479,13 @@ fileInputWrapper.addEventListener('drop', event => {
   if (!event.dataTransfer.files.length) return;
   if (typeof DataTransfer !== 'undefined') {
     const transfer = new DataTransfer();
-    Array.from(event.dataTransfer.files).slice(0, 10).forEach(file => transfer.items.add(file));
+    Array.from(event.dataTransfer.files).forEach(file => transfer.items.add(file));
     fileInput.files = transfer.files;
   }
   acceptFiles(Array.from(event.dataTransfer.files));
 });
 
 function acceptFiles(files) {
-  if (files.length > 10) {
-    selectedUploadFiles = [];
-    fileInput.value = '';
-    updateSelectedFiles();
-    setMessage(uploadMessage, 'Choose 10 files or fewer at a time', 'error');
-    return;
-  }
   selectedUploadFiles = files;
   updateSelectedFiles();
 }
@@ -440,7 +494,7 @@ function updateSelectedFiles() {
   uploadBtn.disabled = selectedUploadFiles.length === 0;
   if (!selectedUploadFiles.length) {
     fileInputTitle.textContent = 'Choose files';
-    fileInputText.textContent = 'or drop up to 10 files here';
+    fileInputText.textContent = 'or drop any number of files here · 100 MB max per file';
     return;
   }
   const totalSize = selectedUploadFiles.reduce((sum, file) => sum + file.size, 0);
@@ -459,21 +513,33 @@ uploadForm.addEventListener('submit', async event => {
   setFormBusy(uploadBtn, true, files.length > 1 ? `Uploading ${files.length} files…` : 'Uploading…');
   setMessage(uploadMessage, '');
 
-  const formData = new FormData();
-  files.forEach(file => formData.append(files.length > 1 ? 'files' : 'file', file));
-  formData.append('description', fileDescription.value);
-  formData.append('tags', fileTags.value);
-
+  let uploadedCount = 0;
   try {
-    const endpoint = files.length > 1 ? `/api/upload/${currentType}/batch` : `/api/upload/${currentType}`;
-    await api(endpoint, { method: 'POST', body: formData });
+    while (uploadedCount < files.length) {
+      const chunk = files.slice(uploadedCount, uploadedCount + 10);
+      const formData = new FormData();
+      chunk.forEach(file => formData.append(chunk.length > 1 ? 'files' : 'file', file));
+      formData.append('description', fileDescription.value);
+      formData.append('tags', fileTags.value);
+      const endpoint = chunk.length > 1 ? `/api/upload/${currentType}/batch` : `/api/upload/${currentType}`;
+      await api(endpoint, { method: 'POST', body: formData });
+      uploadedCount += chunk.length;
+      if (uploadedCount < files.length) {
+        setFormBusy(uploadBtn, true, `Uploaded ${uploadedCount} of ${files.length}…`);
+      }
+    }
     uploadForm.reset();
     selectedUploadFiles = [];
     updateSelectedFiles();
     setMessage(uploadMessage, files.length === 1 ? 'Uploaded successfully!' : `${files.length} files uploaded successfully!`, 'success');
     await Promise.all([loadItems(currentType), loadStats()]);
   } catch (error) {
-    setMessage(uploadMessage, error.message, 'error');
+    selectedUploadFiles = files.slice(uploadedCount);
+    updateSelectedFiles();
+    const partialMessage = uploadedCount
+      ? `${uploadedCount} files uploaded; the remaining files are still selected. `
+      : '';
+    setMessage(uploadMessage, `${partialMessage}${error.message}`, 'error');
   } finally {
     setFormBusy(uploadBtn, false, 'Upload');
     uploadBtn.disabled = selectedUploadFiles.length === 0;
@@ -1174,11 +1240,11 @@ async function openAccountSettings() {
       <label>Current password
         <input name="currentPassword" type="password" autocomplete="current-password" required>
       </label>
-      <label>New password <small>(at least 6 characters)</small>
-        <input name="newPassword" type="password" autocomplete="new-password" minlength="6" required>
+      <label>New password <small>(at least 12 characters)</small>
+        <input name="newPassword" type="password" autocomplete="new-password" minlength="12" required>
       </label>
       <label>Confirm new password
-        <input name="confirmPassword" type="password" autocomplete="new-password" minlength="6" required>
+        <input name="confirmPassword" type="password" autocomplete="new-password" minlength="12" required>
       </label>
       <button class="btn-primary" type="submit">Change password</button>
       <p id="account-message" class="message" role="status" aria-live="polite"></p>
@@ -1327,4 +1393,10 @@ function formatBytes(bytes, decimals = 1) {
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
   const unit = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
   return `${(bytes / Math.pow(1024, unit)).toFixed(decimals)} ${units[unit]}`;
+}
+
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(error => {
+    console.error('Service worker registration failed:', error);
+  });
 }

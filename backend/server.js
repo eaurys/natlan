@@ -1,6 +1,5 @@
 const express = require('express');
 const multer = require('multer');
-const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -8,15 +7,64 @@ const archiver = require('archiver');
 require('dotenv').config();
 
 const app = express();
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 3000;
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 const DB_PATH = process.env.DB_PATH || path.join(__dirname, 'database.json');
 const AUTH_KEY_PATH = process.env.AUTH_KEY_PATH || path.join(path.dirname(DB_PATH), 'auth.key');
 const BACKUP_DIR = process.env.BACKUP_DIR || path.join(path.dirname(DB_PATH), 'backups');
+const SETUP_KEY_PATH = path.join(path.dirname(DB_PATH), 'setup.key');
+const ALLOW_SIGNUP = process.env.ALLOW_SIGNUP === 'true';
+const MIN_PASSWORD_LENGTH = 12;
 const BACKUP_FILENAME_PATTERN = /^natlan-backup-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z\.zip$/;
 
-app.use(cors());
-app.use(express.json());
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; " +
+      "script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+      "font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; " +
+      "frame-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'"
+  );
+  if (process.env.COOKIE_SECURE === 'true') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
+  next();
+});
+app.use(express.json({ limit: '100kb' }));
+app.use((req, res, next) => {
+  if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) req.body = {};
+  next();
+});
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
+app.use('/api', (req, res, next) => {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  if (req.get('sec-fetch-site') === 'cross-site') {
+    return res.status(403).json({ error: 'Cross-site requests are not allowed' });
+  }
+  const origin = req.get('origin');
+  if (!origin) return next();
+
+  try {
+    const parsedOrigin = new URL(origin);
+    const expectedProtocol = process.env.COOKIE_SECURE === 'true' ? 'https:' : `${req.protocol}:`;
+    if (parsedOrigin.origin !== origin || parsedOrigin.host !== req.get('host') || parsedOrigin.protocol !== expectedProtocol) {
+      return res.status(403).json({ error: 'Cross-origin requests are not allowed' });
+    }
+  } catch {
+    return res.status(403).json({ error: 'Invalid request origin' });
+  }
+  next();
+});
 
 const localFrontendDir = path.join(__dirname, 'frontend');
 const sourceFrontendDir = path.join(__dirname, '../frontend');
@@ -50,6 +98,17 @@ const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 5;
 const DUMMY_SALT = 'natlan-invalid-user-salt';
 const PASSWORD_HASH_BYTES = 64;
+
+const authStateCleanup = setInterval(() => {
+  const now = Date.now();
+  for (const [token, session] of sessions) {
+    if (session.expiresAt <= now) sessions.delete(token);
+  }
+  for (const [key, state] of loginAttempts) {
+    if (state.resetAt <= now) loginAttempts.delete(key);
+  }
+}, LOGIN_WINDOW_MS);
+authStateCleanup.unref();
 
 function loadAuthKey() {
   const configuredKey = process.env.AUTH_ENCRYPTION_KEY;
@@ -253,6 +312,27 @@ function safeEqualHex(left, right) {
   return leftBuffer.length === rightBuffer.length && crypto.timingSafeEqual(leftBuffer, rightBuffer);
 }
 
+function loadSetupCode() {
+  if (dbData.users.length) {
+    if (fs.existsSync(SETUP_KEY_PATH)) fs.unlinkSync(SETUP_KEY_PATH);
+    return null;
+  }
+  if (fs.existsSync(SETUP_KEY_PATH)) {
+    const setupCode = fs.readFileSync(SETUP_KEY_PATH, 'utf8').trim();
+    if (!/^[A-Za-z0-9_-]{32}$/.test(setupCode)) {
+      throw new Error(`The Natlan setup code file is invalid: ${SETUP_KEY_PATH}`);
+    }
+    return setupCode;
+  }
+
+  const setupCode = crypto.randomBytes(24).toString('base64url');
+  fs.mkdirSync(path.dirname(SETUP_KEY_PATH), { recursive: true });
+  fs.writeFileSync(SETUP_KEY_PATH, `${setupCode}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+  return setupCode;
+}
+
+const SETUP_CODE = loadSetupCode();
+
 function findSession(req) {
   const cookieHeader = req.headers.cookie || '';
   const sessionCookie = cookieHeader.split(';')
@@ -305,6 +385,10 @@ function requireOwner(req, res, next) {
 
 function getClientKey(req) {
   return req.socket.remoteAddress || 'unknown';
+}
+
+function isLoopbackAddress(address) {
+  return address === '::1' || address === '127.0.0.1' || /^::ffff:127(?:\.\d{1,3}){3}$/.test(address || '');
 }
 
 function getLoginAttemptState(key) {
@@ -366,13 +450,23 @@ const storage = multer.diskStorage({
   filename: (req, file, cb) => {
     const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
     const ext = path.extname(file.originalname);
-    cb(null, uniqueSuffix + ext);
+    const filename = uniqueSuffix + ext;
+    if (!req.uploadedFilePaths) req.uploadedFilePaths = [];
+    req.uploadedFilePaths.push(path.join(UPLOAD_DIR, req.params.type, filename));
+    cb(null, filename);
   }
 });
 
 const upload = multer({
   storage: storage,
-  limits: { fileSize: 100 * 1024 * 1024 },
+  limits: {
+    fileSize: 100 * 1024 * 1024,
+    files: 10,
+    fields: 2,
+    parts: 12,
+    fieldNameSize: 100,
+    fieldSize: 1024
+  },
   fileFilter: (req, file, cb) => {
     const type = req.params.type;
     const allowedTypes = {
@@ -393,9 +487,19 @@ const upload = multer({
 app.get('/api/auth/status', (req, res) => {
   const status = {
     setupRequired: dbData.users.length === 0,
-    viewerEnabled: Boolean(dbData.viewerAccess)
+    viewerEnabled: Boolean(dbData.viewerAccess),
+    signupEnabled: ALLOW_SIGNUP
   };
   const session = findSession(req);
+  if (
+    status.setupRequired &&
+    SETUP_CODE &&
+    req.get('sec-fetch-site') === 'same-origin' &&
+    isLoopbackAddress(req.socket.remoteAddress) &&
+    ['localhost', '127.0.0.1', '::1'].includes(req.hostname.toLowerCase())
+  ) {
+    status.setupCode = SETUP_CODE;
+  }
   if (!status.setupRequired && session) {
     status.username = session.session.username;
     status.role = session.session.role;
@@ -408,13 +512,33 @@ app.post('/api/auth/setup', (req, res) => {
     return res.status(409).json({ error: 'The owner account is already set up' });
   }
 
-  const username = typeof req.body.username === 'string' ? req.body.username.trim() : '';
-  const password = typeof req.body.password === 'string' ? req.body.password : '';
+  const attemptKey = 'setup:' + getClientKey(req);
+  const attemptState = getLoginAttemptState(attemptKey);
+  if (attemptState.count >= MAX_LOGIN_ATTEMPTS) {
+    loginAttempts.set(attemptKey, attemptState);
+    return res.status(429).json({ error: 'Too many setup attempts. Try again in 15 minutes.' });
+  }
+  const setupCode = typeof req.body.setupCode === 'string' ? req.body.setupCode : '';
+  const setupCodeHash = crypto.createHash('sha256').update(setupCode).digest('hex');
+  const expectedSetupCodeHash = SETUP_CODE
+    ? crypto.createHash('sha256').update(SETUP_CODE).digest('hex')
+    : '';
+  if (!expectedSetupCodeHash || !safeEqualHex(setupCodeHash, expectedSetupCodeHash)) {
+    attemptState.count += 1;
+    loginAttempts.set(attemptKey, attemptState);
+    return res.status(403).json({ error: 'The setup code is missing or incorrect' });
+  }
+  const username = req.body && typeof req.body.username === 'string' ? req.body.username.trim() : '';
+  const password = req.body && typeof req.body.password === 'string' ? req.body.password : '';
   if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) {
+    attemptState.count += 1;
+    loginAttempts.set(attemptKey, attemptState);
     return res.status(400).json({ error: 'Username must be 3–32 letters, numbers, dots, underscores, or hyphens' });
   }
-  if (password.length < 6 || password.length > 1024) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  if (password.length < MIN_PASSWORD_LENGTH || password.length > 1024) {
+    attemptState.count += 1;
+    loginAttempts.set(attemptKey, attemptState);
+    return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
   }
 
   const salt = crypto.randomBytes(16).toString('hex');
@@ -433,6 +557,65 @@ app.post('/api/auth/setup', (req, res) => {
     return res.status(500).json({ error: 'Could not save the owner account' });
   }
 
+  loginAttempts.delete(attemptKey);
+  try {
+    if (fs.existsSync(SETUP_KEY_PATH)) fs.unlinkSync(SETUP_KEY_PATH);
+  } catch (err) {
+    console.error('Could not remove the used setup code:', err);
+  }
+  createSession(req, res, username);
+  res.status(201).json({ username, role: 'owner' });
+});
+
+app.post('/api/auth/signup', (req, res) => {
+  if (!ALLOW_SIGNUP) {
+    return res.status(403).json({ error: 'New account registration is disabled by the server' });
+  }
+
+  const attemptKey = 'signup:' + getClientKey(req);
+  const attemptState = getLoginAttemptState(attemptKey);
+  if (attemptState.count >= MAX_LOGIN_ATTEMPTS) {
+    loginAttempts.set(attemptKey, attemptState);
+    return res.status(429).json({ error: 'Too many account creation attempts. Try again in 15 minutes.' });
+  }
+
+  const username = req.body && typeof req.body.username === 'string' ? req.body.username.trim() : '';
+  const password = req.body && typeof req.body.password === 'string' ? req.body.password : '';
+  if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) {
+    attemptState.count += 1;
+    loginAttempts.set(attemptKey, attemptState);
+    return res.status(400).json({ error: 'Username must be 3–32 letters, numbers, dots, underscores, or hyphens' });
+  }
+  if (password.length < MIN_PASSWORD_LENGTH || password.length > 1024) {
+    attemptState.count += 1;
+    loginAttempts.set(attemptKey, attemptState);
+    return res.status(400).json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` });
+  }
+
+  const usernameLookup = hashUsername(username);
+  if (dbData.users.some(user => user.usernameLookup === usernameLookup)) {
+    attemptState.count += 1;
+    loginAttempts.set(attemptKey, attemptState);
+    return res.status(409).json({ error: 'That username is already in use' });
+  }
+
+  const salt = crypto.randomBytes(16).toString('hex');
+  dbData.users.push({
+    usernameEncrypted: encryptUsername(username),
+    usernameLookup,
+    salt,
+    passwordHash: hashPassword(password, salt),
+    createdAt: new Date().toISOString()
+  });
+  try {
+    saveDb();
+  } catch (err) {
+    dbData.users.pop();
+    console.error('Failed to save new account:', err);
+    return res.status(500).json({ error: 'Could not save the new account' });
+  }
+
+  loginAttempts.delete(attemptKey);
   createSession(req, res, username);
   res.status(201).json({ username, role: 'owner' });
 });
@@ -550,8 +733,8 @@ app.patch('/api/auth/password', requireAuth, requireOwner, (req, res) => {
   if (!user || !safeEqualHex(hashPassword(currentPassword.slice(0, 1024), user.salt), user.passwordHash)) {
     return res.status(400).json({ error: 'Current password is incorrect' });
   }
-  if (newPassword.length < 6 || newPassword.length > 1024) {
-    return res.status(400).json({ error: 'New password must be at least 6 characters' });
+  if (newPassword.length < MIN_PASSWORD_LENGTH || newPassword.length > 1024) {
+    return res.status(400).json({ error: `New password must be at least ${MIN_PASSWORD_LENGTH} characters` });
   }
 
   const previousSalt = user.salt;
@@ -623,7 +806,9 @@ app.get('/uploads/:type/:filename', requireAuth, (req, res, next) => {
 
   res.setHeader('Content-Disposition', 'inline');
   res.setHeader('Cache-Control', 'private, no-store');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
+  if (path.extname(item.filename).toLowerCase() === '.svg') {
+    res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+  }
   res.sendFile(path.join(UPLOAD_DIR, item.type, item.filename), err => {
     if (err && !res.headersSent) res.status(404).json({ error: 'Media file not found' });
   });
@@ -633,7 +818,14 @@ app.use('/uploads', requireAuth, (req, res, next) => {
     return res.status(403).json({ error: 'Downloads are disabled for view-only access' });
   }
   next();
-}, express.static(UPLOAD_DIR));
+}, express.static(UPLOAD_DIR, {
+  setHeaders(res, filePath) {
+    res.setHeader('Cache-Control', 'private, no-store');
+    if (path.extname(filePath).toLowerCase() === '.svg') {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+    }
+  }
+}));
 
 app.get('/api/items/:type', (req, res) => {
   const { type } = req.params;
@@ -858,6 +1050,15 @@ app.get('/api/stats', (req, res) => {
 });
 
 app.use((err, req, res, next) => {
+  if (Array.isArray(req.uploadedFilePaths)) {
+    try {
+      req.uploadedFilePaths.forEach(filePath => {
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+      });
+    } catch (cleanupError) {
+      console.error('Failed to clean up rejected upload files:', cleanupError);
+    }
+  }
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({ error: 'File exceeds the 100 MB upload limit' });
@@ -865,7 +1066,19 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ error: err.message });
   }
   if (err) {
-    return res.status(400).json({ error: err.message || 'Upload failed' });
+    if (err.message && err.message.startsWith('Invalid file type for ')) {
+      return res.status(400).json({ error: err.message });
+    }
+    console.error('Request failed:', err);
+    const statusCode = Number(err.statusCode || err.status);
+    const safeStatus = statusCode >= 400 && statusCode < 500 ? statusCode : 500;
+    return res.status(safeStatus).json({
+      error: safeStatus === 413
+        ? 'Request body is too large'
+        : safeStatus === 400
+          ? 'Invalid request'
+          : 'Request failed'
+    });
   }
   next();
 });
